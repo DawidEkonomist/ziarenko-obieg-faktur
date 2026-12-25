@@ -4,7 +4,7 @@
 
 ![Robot wpisuje fakturę do Księgi](obrazy/robot.gif)
 
-Film (50 s, z podkładem): [obrazy/ziarenko.mp4](obrazy/ziarenko.mp4)
+Film (49 s, bez dźwięku): [obrazy/ziarenko.mp4](obrazy/ziarenko.mp4)
 
 Faktura w PDF wpada przez formularz. n8n czyta ją i sprawdza, dobrą przekazuje robotowi, a wątpliwą człowiekowi. Robot wpisuje dobrą fakturę do programu księgowego, który nie ma API.
 
