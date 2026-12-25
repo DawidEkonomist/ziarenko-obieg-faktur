@@ -1,0 +1,38 @@
+[
+ {
+  "nazwa": "Młyn Zbożowy Dolina (fikc.)",
+  "nip": "0001200008",
+  "konto": "90000000000000000004100000",
+  "rodzaj": "Surowce"
+ },
+ {
+  "nazwa": "Mleczarnia Pogórze (fikc.)",
+  "nip": "0001279197",
+  "konto": "08000000000000000004100991",
+  "rodzaj": "Surowce"
+ },
+ {
+  "nazwa": "Hurtownia Bakalii Sezam (fikc.)",
+  "nip": "0001358382",
+  "konto": "23000000000000000004101982",
+  "rodzaj": "Surowce"
+ },
+ {
+  "nazwa": "Energia Małopolska (fikc.)",
+  "nip": "0001437578",
+  "konto": "38000000000000000004102973",
+  "rodzaj": "Energia"
+ },
+ {
+  "nazwa": "Kamienice Krakowskie (fikc.)",
+  "nip": "0001516763",
+  "konto": "53000000000000000004103964",
+  "rodzaj": "Czynsz"
+ },
+ {
+  "nazwa": "Pakowanie Plus (fikc.)",
+  "nip": "0001595952",
+  "konto": "68000000000000000004104955",
+  "rodzaj": "Opakowania i inne"
+ }
+]

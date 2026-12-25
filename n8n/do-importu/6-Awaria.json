@@ -1,0 +1,131 @@
+{
+  "id": "ziarenkoAwaria11",
+  "name": "Ziarenko 6 - Awaria",
+  "nodes": [
+    {
+      "id": "ziarenkoAwaria11-1",
+      "name": "Coś się zepsuło",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "ziarenkoAwaria11-2",
+      "name": "Zapisz awarię",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        240,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "insert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "ziarenko_awarie"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "kiedy": "={{ $now.toFormat(\"yyyy-MM-dd HH:mm:ss\") }}",
+            "przeplyw": "={{ $json.workflow.name }}",
+            "wezel": "={{ $json.execution?.lastNodeExecuted ?? \"start\" }}",
+            "blad": "={{ ($json.execution?.error?.message ?? $json.trigger?.error?.message ?? \"nieznany błąd\").slice(0, 500) }}",
+            "wykonanie": "={{ $json.execution?.id ?? \"\" }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "kiedy",
+              "displayName": "kiedy",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "przeplyw",
+              "displayName": "przeplyw",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "wezel",
+              "displayName": "wezel",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "blad",
+              "displayName": "blad",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "wykonanie",
+              "displayName": "wykonanie",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "ziarenkoAwaria11-opis",
+      "name": "Opis",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        -260
+      ],
+      "parameters": {
+        "content": "## Awaria\nKażdy inny przepływ zgłasza tu błąd. Wpis widać na stronie rejestru, więc nic nie psuje się po cichu.",
+        "width": 620,
+        "height": 200
+      }
+    }
+  ],
+  "connections": {
+    "Coś się zepsuło": {
+      "main": [
+        [
+          {
+            "node": "Zapisz awarię",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Europe/Warsaw",
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "active": false
+}

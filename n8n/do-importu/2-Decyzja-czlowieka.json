@@ -1,0 +1,401 @@
+{
+  "id": "ziarenkoDecyzja1",
+  "name": "Ziarenko 2 - Decyzja człowieka",
+  "nodes": [
+    {
+      "id": "ziarenkoDecyzja1-1",
+      "name": "Faktura do decyzji",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "inputSource": "workflowInputs",
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "sprawa"
+            },
+            {
+              "name": "numer"
+            },
+            {
+              "name": "dostawca"
+            },
+            {
+              "name": "brutto"
+            },
+            {
+              "name": "opis"
+            },
+            {
+              "name": "powody"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "ziarenkoDecyzja1-2",
+      "name": "Zapisz link do decyzji",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        240,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "ziarenko_rejestr"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "sprawa",
+              "condition": "eq",
+              "keyValue": "={{ $json.sprawa }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "link": "={{ $execution.resumeFormUrl }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "link",
+              "displayName": "link",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1000
+    },
+    {
+      "id": "ziarenkoDecyzja1-3",
+      "name": "Czekaj na człowieka",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        480,
+        0
+      ],
+      "parameters": {
+        "resume": "form",
+        "formTitle": "=Faktura {{ $(\"Faktura do decyzji\").first().json.numer || \"nieczytelna\" }}",
+        "formDescription": "={{ $(\"Faktura do decyzji\").first().json.dostawca || \"Dostawca nieznany\" }}, brutto {{ $(\"Faktura do decyzji\").first().json.brutto || \"?\" }} zł. Powód zatrzymania: {{ $(\"Faktura do decyzji\").first().json.opis }}.",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Decyzja",
+              "fieldType": "dropdown",
+              "fieldOptions": {
+                "values": [
+                  {
+                    "option": "Zatwierdź"
+                  },
+                  {
+                    "option": "Odrzuć"
+                  }
+                ]
+              },
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Uzasadnienie",
+              "fieldType": "textarea",
+              "requiredField": true
+            }
+          ]
+        },
+        "options": {
+          "buttonLabel": "Zapisz decyzję",
+          "appendAttribution": false
+        }
+      },
+      "webhookId": "ziarenko-decyzja"
+    },
+    {
+      "id": "ziarenkoDecyzja1-4",
+      "name": "Co dalej",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        720,
+        0
+      ],
+      "parameters": {
+        "mode": "raw",
+        "jsonOutput": "={{ JSON.stringify({ sprawa: $(\"Faktura do decyzji\").first().json.sprawa, decyzja: $json.Decyzja, uzasadnienie: $json.Uzasadnienie, wynik: $json[\"Decyzja\"] !== \"Zatwierdź\" ? \"odrzucona\" : ([\"nieczytelna\",\"suma\",\"nip\",\"duplikat\"].some((p) => $(\"Faktura do decyzji\").first().json.powody.split(\",\").includes(p)) ? \"do ręcznego wpisania\" : \"zatwierdzona\") }) }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "ziarenkoDecyzja1-5",
+      "name": "Zapisz decyzję",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        960,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "ziarenko_rejestr"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "sprawa",
+              "condition": "eq",
+              "keyValue": "={{ $json.sprawa }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "status": "={{ $json.wynik }}",
+            "decyzja": "={{ $json.decyzja }}",
+            "uzasadnienie": "={{ $json.uzasadnienie }}",
+            "link": ""
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "decyzja",
+              "displayName": "decyzja",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "uzasadnienie",
+              "displayName": "uzasadnienie",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "link",
+              "displayName": "link",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1000
+    },
+    {
+      "id": "ziarenkoDecyzja1-6",
+      "name": "Zatwierdzona?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1200,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "w1",
+              "leftValue": "={{ $(\"Co dalej\").first().json.wynik }}",
+              "rightValue": "zatwierdzona",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "ziarenkoDecyzja1-7",
+      "name": "Przekaż do wpisania",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        1440,
+        0
+      ],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ziarenkoPrzekaz1"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "sprawa": "={{ $(\"Co dalej\").first().json.sprawa }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "sprawa",
+              "displayName": "sprawa",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    },
+    {
+      "id": "ziarenkoDecyzja1-opis",
+      "name": "Opis",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        -260
+      ],
+      "parameters": {
+        "content": "## Decyzja człowieka\nZatwierdzić do automatu można tylko dużą kwotę, nowego dostawcę i zmienione konto. Złej sumy, złego NIP-u, duplikatu i nieczytelnego pliku robot nie wpisze nigdy.",
+        "width": 620,
+        "height": 200
+      }
+    }
+  ],
+  "connections": {
+    "Faktura do decyzji": {
+      "main": [
+        [
+          {
+            "node": "Zapisz link do decyzji",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Zapisz link do decyzji": {
+      "main": [
+        [
+          {
+            "node": "Czekaj na człowieka",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Czekaj na człowieka": {
+      "main": [
+        [
+          {
+            "node": "Co dalej",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Co dalej": {
+      "main": [
+        [
+          {
+            "node": "Zapisz decyzję",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Zapisz decyzję": {
+      "main": [
+        [
+          {
+            "node": "Zatwierdzona?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Zatwierdzona?": {
+      "main": [
+        [
+          {
+            "node": "Przekaż do wpisania",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Europe/Warsaw",
+    "callerPolicy": "workflowsFromSameOwner",
+    "errorWorkflow": "ziarenkoAwaria11"
+  },
+  "active": false
+}

@@ -1,0 +1,579 @@
+{
+  "id": "ziarenkoPrzyjeci",
+  "name": "Ziarenko 1 - Przyjęcie faktury",
+  "nodes": [
+    {
+      "id": "ziarenkoPrzyjeci-1",
+      "name": "Formularz dostawcy",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.3,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "formTitle": "Ziarenko: wyślij fakturę",
+        "formDescription": "Dodaj fakturę w PDF. To firma zmyślona, projekt szkoleniowy.",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Faktura",
+              "fieldType": "file",
+              "multipleFiles": false,
+              "acceptFileTypes": ".pdf",
+              "requiredField": true
+            }
+          ]
+        },
+        "responseMode": "onReceived",
+        "options": {
+          "path": "ziarenko-faktura",
+          "buttonLabel": "Wyślij",
+          "appendAttribution": false,
+          "respondWithOptions": {
+            "values": {
+              "respondWith": "text",
+              "formSubmittedText": "Dziękujemy, faktura dotarła."
+            }
+          }
+        }
+      },
+      "webhookId": "ziarenko-faktura"
+    },
+    {
+      "id": "ziarenkoPrzyjeci-2",
+      "name": "Czytaj PDF",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1.1,
+      "position": [
+        240,
+        0
+      ],
+      "parameters": {
+        "operation": "pdf",
+        "binaryPropertyName": "Faktura",
+        "options": {}
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "ziarenkoPrzyjeci-3",
+      "name": "Dostawcy",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        480,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "ziarenko_dostawcy"
+        },
+        "returnAll": true
+      },
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1000
+    },
+    {
+      "id": "ziarenkoPrzyjeci-4",
+      "name": "Rejestr do porównania",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        720,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "ziarenko_rejestr"
+        },
+        "returnAll": true
+      },
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1000
+    },
+    {
+      "id": "ziarenkoPrzyjeci-5",
+      "name": "Sprawdź 7 rzeczy",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        960,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Why Code: czytanie pól z tekstu i suma kontrolna NIP to kilkanaście węzłów naraz; ten kod ma osobne testy (testy/kontrola.test.cjs).\n// Czyta tekst faktury i sprawdza 7 rzeczy. Ten sam kod trafia do nodu Code w n8n (wstawia go zbuduj-workflow.mjs).\nconst PROG = 20000;\n\nfunction liczba(t) {\n  return t == null ? null : Math.round(parseFloat(t.replace(/[\\s\\u00a0\\u202f]/g, '').replace(',', '.')) * 100) / 100;\n}\nfunction data(t) {\n  const m = t && t.match(/^(\\d{2})\\.(\\d{2})\\.(\\d{4})$/);\n  return m ? `${m[3]}-${m[2]}-${m[1]}` : t || null;\n}\nfunction odczytaj(tekst) {\n  const t = (tekst || '').replace(/[\\u00a0\\u202f]/g, ' ');\n  const z = (...w) => { for (const x of w) { const m = t.match(x); if (m) return m[1].trim(); } return null; };\n  const KW = '(-?\\\\d[\\\\d ]*,\\\\d{2})';\n  return {\n    numer: z(/Numer faktury:\\s*([^\\n]+)/, /Faktura nr\\s+([^\\n]+)/),\n    nip: (z(/(?:^|\\n)\\s*NIP:?\\s+([\\d-]{10,13})/) || '').replace(/-/g, '') || null,\n    data: data(z(/Data wystawienia:\\s*(\\d{4}-\\d\\d-\\d\\d)/, /Wystawiono\\s+(\\d\\d\\.\\d\\d\\.\\d{4})/)),\n    termin: data(z(/Termin płatności:\\s*(\\d{4}-\\d\\d-\\d\\d)/, /płatne do\\s+(\\d\\d\\.\\d\\d\\.\\d{4})/)),\n    netto: liczba(z(new RegExp('Netto:\\\\s*' + KW), new RegExp('Wartość netto\\\\s+' + KW))),\n    vat: liczba(z(new RegExp('\\\\nVAT:\\\\s*' + KW), new RegExp('Kwota VAT\\\\s+' + KW))),\n    brutto: liczba(z(new RegExp('Brutto:\\\\s*' + KW), new RegExp('Do zapłaty\\\\s+' + KW))),\n    konto: (z(/(?:Konto:|Nr rachunku)\\s*((?:\\d ?){26})/) || '').replace(/ /g, '') || null,\n  };\n}\nfunction nipPoprawny(n) {\n  if (!/^\\d{10}$/.test(n || '')) return false;\n  const k = [6, 5, 7, 2, 3, 4, 5, 6, 7].reduce((s, w, i) => s + w * +n[i], 0) % 11;\n  return k === +n[9];\n}\n// znane: numery juz przyjete, w postaci \"nip|numer\"\nfunction sprawdz(f, dostawcy, znane) {\n  const powody = [];\n  const brak = Object.entries(f).filter(([, v]) => v === null || Number.isNaN(v)).map(([k]) => k);\n  if (brak.length) return { ...f, dostawca: null, status: 'do decyzji', powody: ['nieczytelna'], opis: 'Nie odczytano: ' + brak.join(', ') };\n  const d = dostawcy.find((x) => x.nip === f.nip);\n  if (!nipPoprawny(f.nip)) powody.push('nip');\n  else if (!d) powody.push('dostawca');\n  if (Math.round((f.netto + f.vat - f.brutto) * 100) !== 0) powody.push('suma');\n  if (d && d.konto !== f.konto) powody.push('konto');\n  if (znane.includes(f.nip + '|' + f.numer)) powody.push('duplikat');\n  if (f.brutto >= PROG) powody.push('kwota');\n  const zl = (n) => n.toFixed(2).replace('.', ',') + ' zł';\n  const OPIS = { nip: 'NIP ma złą cyfrę kontrolną', dostawca: 'Nie znamy tego dostawcy', suma: `Netto + VAT to ${zl(f.netto + f.vat)}, a na fakturze jest ${zl(f.brutto)}`,\n    konto: 'Numer konta jest inny niż zapisany u dostawcy. Zadzwoń, zanim zapłacisz', duplikat: 'Ta faktura już była', kwota: `Kwota od ${PROG} zł wymaga zgody` };\n  return { ...f, dostawca: d ? d.nazwa : null, status: powody.length ? 'do decyzji' : 'dobra', powody, opis: powody.map((p) => OPIS[p]).join('. ') };\n}\n\nconst dostawcy = $('Dostawcy').all().map((i) => i.json).filter((d) => d.nip);\nconst znane = $('Rejestr do porównania').all().map((i) => i.json).filter((r) => r.numer && r.status !== 'odrzucona').map((r) => r.nip + '|' + r.numer);\nconst w = sprawdz(odczytaj($('Czytaj PDF').first().json.text), dostawcy, znane);\nconst plik = $('Formularz dostawcy').first().binary?.Faktura?.fileName ?? $('Formularz dostawcy').first().json.Faktura?.filename ?? '';\nreturn [{ json: { ...w, powody: w.powody.join(','), sprawa: 'S' + String($execution.id).padStart(6, '0'), plik } }];"
+      }
+    },
+    {
+      "id": "ziarenkoPrzyjeci-6",
+      "name": "Zapisz w rejestrze",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1200,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "insert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "ziarenko_rejestr"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "sprawa": "={{ $json.sprawa }}",
+            "plik": "={{ $json.plik }}",
+            "numer": "={{ $json.numer }}",
+            "nip": "={{ $json.nip }}",
+            "dostawca": "={{ $json.dostawca }}",
+            "data": "={{ $json.data }}",
+            "termin": "={{ $json.termin }}",
+            "netto": "={{ $json.netto }}",
+            "vat": "={{ $json.vat }}",
+            "brutto": "={{ $json.brutto }}",
+            "konto": "={{ $json.konto }}",
+            "status": "={{ $json.status }}",
+            "powody": "={{ $json.powody }}",
+            "opis": "={{ $json.opis }}",
+            "przyjeto": "={{ $now.toFormat(\"yyyy-MM-dd HH:mm:ss\") }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "sprawa",
+              "displayName": "sprawa",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "plik",
+              "displayName": "plik",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "numer",
+              "displayName": "numer",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "nip",
+              "displayName": "nip",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "dostawca",
+              "displayName": "dostawca",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "data",
+              "displayName": "data",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "termin",
+              "displayName": "termin",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "netto",
+              "displayName": "netto",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "vat",
+              "displayName": "vat",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "brutto",
+              "displayName": "brutto",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "konto",
+              "displayName": "konto",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "powody",
+              "displayName": "powody",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "opis",
+              "displayName": "opis",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "przyjeto",
+              "displayName": "przyjeto",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "ziarenkoPrzyjeci-7",
+      "name": "Dobra?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1440,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "w2",
+              "leftValue": "={{ $(\"Sprawdź 7 rzeczy\").first().json.status }}",
+              "rightValue": "dobra",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "ziarenkoPrzyjeci-8",
+      "name": "Do robota",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        1680,
+        -100
+      ],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ziarenkoPrzekaz1"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "sprawa": "={{ $(\"Sprawdź 7 rzeczy\").first().json.sprawa }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "sprawa",
+              "displayName": "sprawa",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    },
+    {
+      "id": "ziarenkoPrzyjeci-9",
+      "name": "Do człowieka",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        1920,
+        120
+      ],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ziarenkoDecyzja1"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "sprawa": "={{ String($(\"Sprawdź 7 rzeczy\").first().json.sprawa ?? \"\") }}",
+            "numer": "={{ String($(\"Sprawdź 7 rzeczy\").first().json.numer ?? \"\") }}",
+            "dostawca": "={{ String($(\"Sprawdź 7 rzeczy\").first().json.dostawca ?? \"\") }}",
+            "brutto": "={{ String($(\"Sprawdź 7 rzeczy\").first().json.brutto ?? \"\") }}",
+            "opis": "={{ String($(\"Sprawdź 7 rzeczy\").first().json.opis ?? \"\") }}",
+            "powody": "={{ String($(\"Sprawdź 7 rzeczy\").first().json.powody ?? \"\") }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "sprawa",
+              "displayName": "sprawa",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "numer",
+              "displayName": "numer",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "dostawca",
+              "displayName": "dostawca",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "brutto",
+              "displayName": "brutto",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "opis",
+              "displayName": "opis",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "powody",
+              "displayName": "powody",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": false
+        }
+      }
+    },
+    {
+      "id": "ziarenkoPrzyjeci-opis",
+      "name": "Opis",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        -260
+      ],
+      "parameters": {
+        "content": "## Przyjęcie faktury\n1. Dostawca wysyła PDF.\n2. Sprawdzamy: czytelność, NIP, dostawcę, sumę, konto, duplikat, kwotę od 20 000 zł.\n3. Dobra idzie do robota, reszta do człowieka.",
+        "width": 620,
+        "height": 200
+      }
+    }
+  ],
+  "connections": {
+    "Formularz dostawcy": {
+      "main": [
+        [
+          {
+            "node": "Czytaj PDF",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Czytaj PDF": {
+      "main": [
+        [
+          {
+            "node": "Dostawcy",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Dostawcy": {
+      "main": [
+        [
+          {
+            "node": "Rejestr do porównania",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Rejestr do porównania": {
+      "main": [
+        [
+          {
+            "node": "Sprawdź 7 rzeczy",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sprawdź 7 rzeczy": {
+      "main": [
+        [
+          {
+            "node": "Zapisz w rejestrze",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Zapisz w rejestrze": {
+      "main": [
+        [
+          {
+            "node": "Dobra?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Dobra?": {
+      "main": [
+        [
+          {
+            "node": "Do robota",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Do człowieka",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Europe/Warsaw",
+    "callerPolicy": "workflowsFromSameOwner",
+    "errorWorkflow": "ziarenkoAwaria11"
+  },
+  "active": false
+}

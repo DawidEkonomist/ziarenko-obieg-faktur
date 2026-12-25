@@ -1,0 +1,105 @@
+# Folder wymiany z n8n i program ksiegowy
+SET Folder TO $'''{FOLDER}'''
+SET Program TO $'''{PROGRAM}'''
+SET Argument TO $'''{ARGUMENT}'''
+LOOP WHILE (1) = (1)
+    Folder.GetFiles Folder: $'''%Folder%\\do wpisania''' FileFilter: $'''*.json''' IncludeSubfolders: False FailOnAccessDenied: True SortBy1: Folder.SortBy.LastModified SortDescending1: False SortBy2: Folder.SortBy.NoSort SortDescending2: False SortBy3: Folder.SortBy.NoSort SortDescending3: False Files=> Files
+    LOOP FOREACH Plik IN Files
+        DateTime.GetCurrentDateTime.Local DateTimeFormat: DateTime.DateTimeFormat.DateAndTime CurrentDateTime=> Start
+        SET Sprawa TO Plik.NameWithoutExtension
+        SET Status TO $'''błąd wpisu'''
+        SET Wpis TO $'''%''%'''
+        SET Opis TO $'''%''%'''
+        SET Odp TO $'''%''%'''
+        # Dwa podejscia: drugie tylko po potknieciu robota, nie po odmowie Ksiegi
+        LOOP Podejscie FROM 1 TO 2 STEP 1
+            ERROR => LastError Reset: True
+            BLOCK 'Wpisanie faktury'
+            ON BLOCK ERROR
+                SET Opis TO $'''Robot nie dokończył wpisu'''
+            END
+                IF (System.IfProcess.ProcessIsNotRunning ProcessName: $'''KsiegaZiarenka''') THEN
+                    System.RunApplication.RunApplicationAndWaitToLoad ApplicationPath: Program CommandLineArguments: Argument WindowStyle: System.ProcessWindowStyle.Normal Timeout: 20 ProcessId=> AppProcessId WindowHandle=> WindowHandle
+                END
+                UIAutomation.PressButton.PressButton Button: appmask['Window \'Księga Ziarenka\'']['Button \'Wyczyść pola\''] Simulate: True
+                File.ReadTextFromFile.ReadText File: Plik Encoding: File.TextFileEncoding.UTF8 Content=> Tekst
+                Variables.ConvertJsonToCustomObject Json: Tekst CustomObject=> F
+                UIAutomation.PopulateTextField.SimulatePopulateTextField TextField: appmask['Window \'Księga Ziarenka\'']['Edit \'Numer faktury\''] Text: F['numer']
+                UIAutomation.PopulateTextField.SimulatePopulateTextField TextField: appmask['Window \'Księga Ziarenka\'']['Edit \'NIP\''] Text: F['nip']
+                UIAutomation.PopulateTextField.SimulatePopulateTextField TextField: appmask['Window \'Księga Ziarenka\'']['Edit \'Dostawca\''] Text: F['dostawca']
+                UIAutomation.PopulateTextField.SimulatePopulateTextField TextField: appmask['Window \'Księga Ziarenka\'']['Edit \'Data wystawienia\''] Text: F['data']
+                UIAutomation.PopulateTextField.SimulatePopulateTextField TextField: appmask['Window \'Księga Ziarenka\'']['Edit \'Termin płatności\''] Text: F['termin']
+                UIAutomation.PopulateTextField.SimulatePopulateTextField TextField: appmask['Window \'Księga Ziarenka\'']['Edit \'Netto\''] Text: F['netto']
+                UIAutomation.PopulateTextField.SimulatePopulateTextField TextField: appmask['Window \'Księga Ziarenka\'']['Edit \'VAT\''] Text: F['vat']
+                UIAutomation.PopulateTextField.SimulatePopulateTextField TextField: appmask['Window \'Księga Ziarenka\'']['Edit \'Brutto\''] Text: F['brutto']
+                # Zanim zapiszemy: czy w oknie jest dokladnie to, co na fakturze?
+                UIAutomation.GetElementDetails.GetElementDetails Element: appmask['Window \'Księga Ziarenka\'']['Edit \'Numer faktury\''] AttributeName: $'''Own Text''' BringToFront: False AttributeValue=> Pole1
+                UIAutomation.GetElementDetails.GetElementDetails Element: appmask['Window \'Księga Ziarenka\'']['Edit \'NIP\''] AttributeName: $'''Own Text''' BringToFront: False AttributeValue=> Pole2
+                UIAutomation.GetElementDetails.GetElementDetails Element: appmask['Window \'Księga Ziarenka\'']['Edit \'Dostawca\''] AttributeName: $'''Own Text''' BringToFront: False AttributeValue=> Pole3
+                UIAutomation.GetElementDetails.GetElementDetails Element: appmask['Window \'Księga Ziarenka\'']['Edit \'Data wystawienia\''] AttributeName: $'''Own Text''' BringToFront: False AttributeValue=> Pole4
+                UIAutomation.GetElementDetails.GetElementDetails Element: appmask['Window \'Księga Ziarenka\'']['Edit \'Termin płatności\''] AttributeName: $'''Own Text''' BringToFront: False AttributeValue=> Pole5
+                UIAutomation.GetElementDetails.GetElementDetails Element: appmask['Window \'Księga Ziarenka\'']['Edit \'Netto\''] AttributeName: $'''Own Text''' BringToFront: False AttributeValue=> Pole6
+                UIAutomation.GetElementDetails.GetElementDetails Element: appmask['Window \'Księga Ziarenka\'']['Edit \'VAT\''] AttributeName: $'''Own Text''' BringToFront: False AttributeValue=> Pole7
+                UIAutomation.GetElementDetails.GetElementDetails Element: appmask['Window \'Księga Ziarenka\'']['Edit \'Brutto\''] AttributeName: $'''Own Text''' BringToFront: False AttributeValue=> Pole8
+                SET WOknie TO $'''%Pole1%|%Pole2%|%Pole3%|%Pole4%|%Pole5%|%Pole6%|%Pole7%|%Pole8%'''
+                SET NaFakturze TO $'''%F['numer']%|%F['nip']%|%F['dostawca']%|%F['data']%|%F['termin']%|%F['netto']%|%F['vat']%|%F['brutto']%'''
+                IF WOknie = NaFakturze THEN
+                    UIAutomation.PressButton.PressButton Button: appmask['Window \'Księga Ziarenka\'']['Button \'Zapisz fakturę\''] Simulate: True
+                    LOOP Proba FROM 1 TO 10 STEP 1
+                        UIAutomation.GetElementDetails.GetElementDetails Element: appmask['Window \'Księga Ziarenka\'']['Text \'Gotowe do wpisania\''] AttributeName: $'''Own Text''' BringToFront: False AttributeValue=> Odp
+                        IF Odp <> $'''Gotowe do wpisania''' THEN
+                            EXIT LOOP
+                        END
+                        WAIT 0.5
+                    END
+                    IF StartsWith(Odp, $'''Zapisano: ''', False) THEN
+                        SET Status TO $'''wpisana'''
+                        SET Opis TO $'''%''%'''
+                        Text.Replace.ReplaceText Text: Odp TextToFind: $'''Zapisano: ''' IgnoreCase: False ReplaceWith: $'''%''%''' ActivateEscapeSequences: False Result=> Wpis
+                    ELSE IF Contains(Odp, $'''faktura już jest jako ''', False) THEN
+                        SET Status TO $'''wpisana'''
+                        Text.Replace.ReplaceText Text: Odp TextToFind: $'''Odrzucono: faktura już jest jako ''' IgnoreCase: False ReplaceWith: $'''%''%''' ActivateEscapeSequences: False Result=> Wpis
+                        SET Opis TO $'''Była już w księdze'''
+                    ELSE
+                        SET Opis TO Odp
+                    END
+                ELSE
+                    SET Opis TO $'''Robot: pola w Księdze nie zgadzają się z fakturą'''
+                END
+            END
+            IF Status = $'''wpisana''' THEN
+                IF (Podejscie = 2) AND (IsEmpty(Opis)) THEN
+                    SET Opis TO $'''Wpisana za drugim razem'''
+                END
+                EXIT LOOP
+            END
+            IF NotStartsWith(Opis, $'''Robot''', False) THEN
+                EXIT LOOP
+            END
+        END
+        IF Status <> $'''wpisana''' THEN
+            ERROR => LastError Reset: True
+            IF Opis = $'''Robot nie dokończył wpisu''' THEN
+                SET Opis TO $'''%Opis%: %LastError.Message%'''
+            END
+            BLOCK 'Zrzut okna'
+            ON BLOCK ERROR
+            END
+                UIAutomation.FocusWindow.Focus Window: appmask['Window \'Księga Ziarenka\'']
+                Workstation.TakeScreenshot.TakeScreenshotOfForegroundWindowAndSaveToFile File: $'''%Folder%\\blad\\%Sprawa%.png''' ImageFormat: System.ImageFormat.Png
+            END
+        END
+        DateTime.GetCurrentDateTime.Local DateTimeFormat: DateTime.DateTimeFormat.DateAndTime CurrentDateTime=> Koniec
+        DateTime.Subtract FromDate: Koniec SubstractDate: Start TimeUnit: DateTime.DifferenceTimeUnit.Seconds TimeDifference=> Sekundy
+        Text.ConvertDateTimeToText.FromCustomDateTime DateTime: Koniec CustomFormat: $'''yyyy-MM-dd HH:mm:ss''' Result=> Zakonczono
+        SET Wynik TO { 'sprawa': Sprawa, 'status': Status, 'nr_wpisu': Wpis, 'opis': Opis, 'sekundy': Sekundy, 'zakonczono': Zakonczono }
+        Variables.ConvertCustomObjectToJson CustomObject: Wynik Json=> WynikJson
+        File.WriteText File: $'''%Folder%\\wyniki\\%Sprawa%.json''' TextToWrite: WynikJson AppendNewLine: False IfFileExists: File.IfFileExists.Overwrite Encoding: File.FileEncoding.UTF8NoBOM
+        IF Status = $'''wpisana''' THEN
+            File.Move Files: Plik Destination: $'''%Folder%\\wpisane''' IfFileExists: File.IfExists.Overwrite MovedFiles=> MovedFiles
+        ELSE
+            File.Move Files: Plik Destination: $'''%Folder%\\blad''' IfFileExists: File.IfExists.Overwrite MovedFiles=> MovedFiles
+        END
+    END
+    WAIT 5
+END

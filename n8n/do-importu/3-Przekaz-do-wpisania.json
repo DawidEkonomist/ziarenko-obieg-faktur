@@ -1,0 +1,243 @@
+{
+  "id": "ziarenkoPrzekaz1",
+  "name": "Ziarenko 3 - Przekaż do wpisania",
+  "nodes": [
+    {
+      "id": "ziarenkoPrzekaz1-1",
+      "name": "Dobra faktura",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "inputSource": "workflowInputs",
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "sprawa"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "ziarenkoPrzekaz1-2",
+      "name": "Weź z rejestru",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        240,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "ziarenko_rejestr"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "sprawa",
+              "condition": "eq",
+              "keyValue": "={{ $json.sprawa }}"
+            }
+          ]
+        },
+        "returnAll": false,
+        "limit": 1
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1000
+    },
+    {
+      "id": "ziarenkoPrzekaz1-3",
+      "name": "Pola dla robota",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        480,
+        0
+      ],
+      "parameters": {
+        "mode": "raw",
+        "jsonOutput": "={{ JSON.stringify({ sprawa: $json.sprawa, numer: $json.numer, nip: $json.nip, dostawca: $json.dostawca || \"Dostawca spoza listy\", data: $json.data, termin: $json.termin, netto: $json.netto.toFixed(2).replace(\".\", \",\"), vat: $json.vat.toFixed(2).replace(\".\", \",\"), brutto: $json.brutto.toFixed(2).replace(\".\", \",\") }) }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "ziarenkoPrzekaz1-4",
+      "name": "Zamień na plik",
+      "type": "n8n-nodes-base.convertToFile",
+      "typeVersion": 1.1,
+      "position": [
+        720,
+        0
+      ],
+      "parameters": {
+        "operation": "toJson",
+        "mode": "each",
+        "options": {
+          "fileName": "={{ $json.sprawa }}.json"
+        }
+      }
+    },
+    {
+      "id": "ziarenkoPrzekaz1-5",
+      "name": "Połóż w „do wpisania”",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [
+        960,
+        0
+      ],
+      "parameters": {
+        "operation": "write",
+        "fileName": "=C:/Ziarenko/wymiana/do wpisania/{{ $(\"Pola dla robota\").item.json.sprawa }}.json",
+        "dataPropertyName": "data",
+        "options": {}
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1000
+    },
+    {
+      "id": "ziarenkoPrzekaz1-6",
+      "name": "Status: do wpisania",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1200,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "ziarenko_rejestr"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "sprawa",
+              "condition": "eq",
+              "keyValue": "={{ $(\"Pola dla robota\").item.json.sprawa }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "status": "do wpisania"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1000
+    },
+    {
+      "id": "ziarenkoPrzekaz1-opis",
+      "name": "Opis",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        -260
+      ],
+      "parameters": {
+        "content": "## Przekaż do wpisania\nRobi plik dla Power Automate. Nazwa pliku to numer sprawy, więc ponowienie nadpisze ten sam plik zamiast zrobić drugi.",
+        "width": 620,
+        "height": 200
+      }
+    }
+  ],
+  "connections": {
+    "Dobra faktura": {
+      "main": [
+        [
+          {
+            "node": "Weź z rejestru",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Weź z rejestru": {
+      "main": [
+        [
+          {
+            "node": "Pola dla robota",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pola dla robota": {
+      "main": [
+        [
+          {
+            "node": "Zamień na plik",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Zamień na plik": {
+      "main": [
+        [
+          {
+            "node": "Połóż w „do wpisania”",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Połóż w „do wpisania”": {
+      "main": [
+        [
+          {
+            "node": "Status: do wpisania",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Europe/Warsaw",
+    "callerPolicy": "workflowsFromSameOwner",
+    "errorWorkflow": "ziarenkoAwaria11"
+  },
+  "active": false
+}

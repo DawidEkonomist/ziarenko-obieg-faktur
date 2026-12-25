@@ -1,0 +1,392 @@
+{
+  "id": "ziarenkoOdbior11",
+  "name": "Ziarenko 4 - Odbiór wyników",
+  "nodes": [
+    {
+      "id": "ziarenkoOdbior11-1",
+      "name": "Co minutę",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 1
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "ziarenkoOdbior11-2",
+      "name": "Czekające na wpis",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        240,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "ziarenko_rejestr"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "status",
+              "condition": "eq",
+              "keyValue": "do wpisania"
+            }
+          ]
+        },
+        "returnAll": true
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1000
+    },
+    {
+      "id": "ziarenkoOdbior11-3",
+      "name": "Czytaj wynik robota",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [
+        480,
+        0
+      ],
+      "parameters": {
+        "operation": "read",
+        "fileSelector": "=C:/Ziarenko/wymiana/wyniki/{{ $json.sprawa }}.json",
+        "options": {}
+      }
+    },
+    {
+      "id": "ziarenkoOdbior11-4",
+      "name": "Zamień na pola",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1.1,
+      "position": [
+        720,
+        0
+      ],
+      "parameters": {
+        "operation": "fromJson",
+        "binaryPropertyName": "data",
+        "destinationKey": "wynik",
+        "options": {}
+      }
+    },
+    {
+      "id": "ziarenkoOdbior11-5",
+      "name": "Uzupełnij rejestr",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        960,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "ziarenko_rejestr"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "sprawa",
+              "condition": "eq",
+              "keyValue": "={{ $json.wynik.sprawa }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "status": "={{ $json.wynik.status }}",
+            "nr_wpisu": "={{ $json.wynik.nr_wpisu }}",
+            "opis": "={{ $json.wynik.opis }}",
+            "sekundy": "={{ Number(String($json.wynik.sekundy).replace(\",\", \".\")) }}",
+            "zakonczono": "={{ $json.wynik.zakonczono }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "nr_wpisu",
+              "displayName": "nr_wpisu",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "opis",
+              "displayName": "opis",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "sekundy",
+              "displayName": "sekundy",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "zakonczono",
+              "displayName": "zakonczono",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1000
+    },
+    {
+      "id": "ziarenkoOdbior11-6",
+      "name": "Utknęły po drodze",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1200,
+        220
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "ziarenko_rejestr"
+        },
+        "matchType": "anyCondition",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "status",
+              "condition": "eq",
+              "keyValue": "dobra"
+            },
+            {
+              "keyName": "status",
+              "condition": "eq",
+              "keyValue": "zatwierdzona"
+            }
+          ]
+        },
+        "returnAll": true
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1000
+    },
+    {
+      "id": "ziarenkoOdbior11-7",
+      "name": "Starsze niż minuta",
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2.2,
+      "position": [
+        1440,
+        220
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "wiek",
+              "leftValue": "={{ $json.przyjeto < $now.minus({ minutes: 1 }).toFormat(\"yyyy-MM-dd HH:mm:ss\") }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "ziarenkoOdbior11-8",
+      "name": "Przekaż jeszcze raz",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        1680,
+        220
+      ],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ziarenkoPrzekaz1"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "sprawa": "={{ $json.sprawa }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "sprawa",
+              "displayName": "sprawa",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    },
+    {
+      "id": "ziarenkoOdbior11-opis",
+      "name": "Opis",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        -260
+      ],
+      "parameters": {
+        "content": "## Odbiór wyników\nCo minutę szuka odpowiedzi robota tylko dla spraw, które na nią czekają. Powtórne uruchomienie niczego nie psuje.\nDolna gałąź: jeśli zapis pliku się nie udał, sprawa po minucie idzie jeszcze raz.",
+        "width": 620,
+        "height": 200
+      }
+    }
+  ],
+  "connections": {
+    "Co minutę": {
+      "main": [
+        [
+          {
+            "node": "Utknęły po drodze",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Czekające na wpis",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Utknęły po drodze": {
+      "main": [
+        [
+          {
+            "node": "Starsze niż minuta",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Starsze niż minuta": {
+      "main": [
+        [
+          {
+            "node": "Przekaż jeszcze raz",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Czekające na wpis": {
+      "main": [
+        [
+          {
+            "node": "Czytaj wynik robota",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Czytaj wynik robota": {
+      "main": [
+        [
+          {
+            "node": "Zamień na pola",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Zamień na pola": {
+      "main": [
+        [
+          {
+            "node": "Uzupełnij rejestr",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Europe/Warsaw",
+    "callerPolicy": "workflowsFromSameOwner",
+    "errorWorkflow": "ziarenkoAwaria11"
+  },
+  "active": false
+}
